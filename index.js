@@ -16,11 +16,19 @@
     return !!b && getComputedStyle(b).display !== 'none';
   };
 
-  const toBottom = () => { if (chatEl) chatEl.scrollTop = chatEl.scrollHeight; };
+  let timers = [];
+  let freezeUntil = 0;    // ignore scroll-position bookkeeping while the keyboard is animating
 
-  // Re-apply a few times so it also lands after the keyboard animation finishes
-  const toBottomSoon = () => {
-    [0, 80, 250, 500].forEach(t => setTimeout(() => { if (stick) toBottom(); }, t));
+  const toBottom = () => {
+    if (!chatEl) return;
+    const target = chatEl.scrollHeight - chatEl.clientHeight;
+    if (Math.abs(chatEl.scrollTop - target) > 2) chatEl.scrollTop = target;  // skip tiny corrections (they cause jitter)
+  };
+
+  // One debounced pass after things settle, plus one late safety pass. Replaces any pending ones.
+  const toBottomSoon = (delays = [90, 380]) => {
+    timers.forEach(clearTimeout);
+    timers = delays.map(t => setTimeout(() => { if (stick) toBottom(); }, t));
   };
 
   const buildTyping = () => {
@@ -49,6 +57,7 @@
     document.body.classList.add('am-helper');
 
     chatEl.addEventListener('scroll', () => {
+      if (Date.now() < freezeUntil) return;
       stick = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < NEAR;
     }, { passive: true });
 
@@ -72,16 +81,10 @@
       new MutationObserver(syncTyping).observe(stop, { attributes: true, attributeFilter: ['style', 'class'] });
     }
 
-    // Keyboard open/close
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', () => { if (stick) toBottomSoon(); });
-    }
-    document.addEventListener('focusin', e => {
-      if (e.target && e.target.id === 'send_textarea') toBottomSoon();
-    });
-    document.addEventListener('focusout', e => {
-      if (e.target && e.target.id === 'send_textarea') toBottomSoon();
-    });
+    // Keyboard open/close: freeze the follow-state, then settle once
+    const onViewport = () => { freezeUntil = Date.now() + 700; if (stick) toBottomSoon(); };
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewport);
+    window.addEventListener('resize', onViewport);
 
     // Sending
     document.addEventListener('click', e => {
