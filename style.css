@@ -28,3 +28,12 @@
 @media (prefers-reduced-motion: reduce) {
   #am-typing span { animation: none; opacity: .8; }
 }
+
+/* Keyboard: pin the page to the visible area so it does not swing (see index.js) */
+html.am-lock { --doc-height: var(--am-vvh, 100dvh) !important; overscroll-behavior: none !important; }
+html.am-lock body {
+  position: fixed !important; top: 0 !important; left: 0 !important; width: 100% !important;
+  height: var(--am-vvh, 100dvh) !important;
+  overflow: hidden !important; overscroll-behavior: none !important;
+  translate: 0 var(--am-vvt, 0px);
+}

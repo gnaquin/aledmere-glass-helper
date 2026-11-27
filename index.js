@@ -51,6 +51,47 @@
     if (on) { stick = true; toBottomSoon(); }
   };
 
+  // iOS pans the whole page when the keyboard opens, then ST resizes late: that is the "swing".
+  // Pin the page to the visible area instead, and bail out automatically if the input would end up hidden.
+  const setupViewportLock = () => {
+    const vv = window.visualViewport;
+    const touch = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+    if (!vv || !touch) return;
+    const root = document.documentElement;
+    let raf = 0;
+    let disabled = false;
+    let verifyTimer = 0;
+
+    const sync = () => {
+      raf = 0;
+      if (disabled) return;
+      root.style.setProperty('--am-vvh', vv.height + 'px');
+      root.style.setProperty('--am-vvt', vv.offsetTop + 'px');
+      if (window.scrollY) window.scrollTo(0, 0);
+    };
+    const schedule = () => { if (!raf && !disabled) raf = requestAnimationFrame(sync); };
+
+    // Safety net: if the input bar is not inside the visible area once things settle, undo the lock.
+    const verify = () => {
+      const f = document.getElementById('form_sheld');
+      if (!f || disabled) return;
+      const r = f.getBoundingClientRect();
+      if (r.bottom > vv.offsetTop + vv.height + 8) {
+        disabled = true;
+        root.classList.remove('am-lock');
+        root.style.removeProperty('--am-vvh');
+        root.style.removeProperty('--am-vvt');
+      }
+    };
+    const verifySoon = () => { clearTimeout(verifyTimer); verifyTimer = setTimeout(verify, 700); };
+
+    vv.addEventListener('resize', () => { schedule(); verifySoon(); });
+    vv.addEventListener('scroll', schedule);
+    window.addEventListener('scroll', schedule, { passive: true });
+    root.classList.add('am-lock');
+    sync();
+  };
+
   const init = () => {
     chatEl = document.getElementById('chat');
     if (!chatEl) return false;
@@ -96,6 +137,7 @@
       }
     });
 
+    setupViewportLock();
     syncTyping();
     return true;
   };
